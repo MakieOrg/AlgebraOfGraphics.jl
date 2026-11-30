@@ -587,7 +587,8 @@ end
 
 function legend_elements(T::Type{Pie}, attributes, scale_args::MixedArguments)
     return [
-        PolyElement(; # make sure the legend item looks good
+        PolyElement(;
+            # make sure the legend item looks good
             color = _get(T, scale_args, attributes, :color),
             polystrokecolor = _get(T, scale_args, attributes, :strokecolor),
             polystrokewidth = _get(T, scale_args, attributes, :strokewidth),

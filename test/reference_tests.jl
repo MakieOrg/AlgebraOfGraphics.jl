@@ -1908,7 +1908,7 @@ reftest("stem plot") do
     draw(spec, legend = (; hide_unused = true))
 end
 
-reftest("pie plot") do 
+reftest("pie plot") do
     df = (;
         fracs = [1, 2, 3],
         groups = ["A", "B", "C"],
