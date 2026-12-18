@@ -144,6 +144,27 @@ end
     @test label in contents(fig[:, 1, Left()])
 end
 
+@testset "spanned labels ignore deleted facets" begin
+    df = (;
+        x = repeat(["2", "4", "8"], 3),
+        y = repeat([3, 2, 1], 3),
+        group = repeat(["a", "b", "c"], inner = 3),
+    )
+    plt = data(df) * mapping(:x, :y, layout = :group) * visual(Scatter)
+    axis = (; xlabel = "xlabel", ylabel = "ylabel")
+    facet = (; hidexdecorations = false, hideydecorations = false)
+    fg = draw(plt, scales(Layout = (; palette = [(1, 1), (1, 2), (2, 2)])); axis, facet)
+    @test isempty(contents(fg.figure[2, 1]))
+
+    xlabel = only(filter(b -> b isa Label && b.text[] == "xlabel", fg.figure.content))
+    bottom = fg.grid[2, 2].axis
+    @test xlabel.padding[][4] ≈ bottom.layoutobservables.protrusions[].bottom + bottom.xlabelpadding[]
+
+    ylabel = only(filter(b -> b isa Label && b.text[] == "ylabel", fg.figure.content))
+    left = fg.grid[1, 1].axis
+    @test ylabel.padding[][2] ≈ left.layoutobservables.protrusions[].left + left.ylabelpadding[]
+end
+
 @testset "linking" begin
     df = (x = rand(100), y = rand(100), i = rand(["a", "b", "c"], 100), j = rand(["d", "e", "f"], 100))
     plt = data(df) * mapping(:x => "xlabel", :y => "ylabel", col = :i, row = :j)
