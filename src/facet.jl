@@ -105,9 +105,9 @@ function span_label!(fig, aes, var)
     pos = var == :x ? (size(aes, 1), :) : (:, 1)
     index, side, Side = var == :x ? (4, :bottom, Bottom) : (2, :left, Left)
 
-    protrusions = (protrusionsobservable(ae.axis) for ae in aes[pos...])
+    protrusions = (protrusionsobservable(ae.axis) for ae in aes[pos...] if ae.axis.parent !== nothing)
     padding = lift(getattr(ax, :labelpadding), protrusions...) do p, xs...
-        protrusion = maximum(x -> getproperty(x, side), xs)
+        protrusion = maximum(x -> getproperty(x, side), xs; init = 0.0f0)
         return ntuple(i -> i == index ? protrusion + p : 0.0f0, 4)
     end
 

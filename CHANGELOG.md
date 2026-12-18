@@ -3,6 +3,7 @@
 ## Unreleased
 
 - Added support for `Pie` plots [#787](https://github.com/MakieOrg/AlgebraOfGraphics.jl/pull/787).
+- Fixed excess padding for shared axis labels when a wrapped facet layout contains empty panels.
 
 ## v0.13.2 - 2026-09-03
 
