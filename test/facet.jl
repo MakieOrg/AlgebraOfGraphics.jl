@@ -345,3 +345,83 @@ end
     @test ax.width[] == 200
     @test size(ag) == (5, 2)
 end
+@testset "facet outer decorations follow the axis side" begin
+    d = (
+        x = 1:4, y = [2, 1, 4, 3],
+        r = ["r1", "r1", "r2", "r2"], c = ["c1", "c2", "c1", "c2"],
+    )
+    layer = data(d) * mapping(:x => "xlabel", :y => "ylabel"; row = :r, col = :c) * visual(Scatter)
+    label_text_at(fig, pos, text) = any(b -> b isa Label && b.text[] == text, contents(fig[pos...]))
+    for xside in (:bottom, :top), yside in (:left, :right)
+        top, right = xside === :top, yside === :right
+        axis = (; xaxisposition = xside, yaxisposition = yside)
+        fg = draw(layer; axis)
+        fig, grid = fg.figure, fg.grid
+        trow, lcol = top ? 1 : 2, right ? 2 : 1
+        xslot = (trow, :, top ? Top() : Bottom())
+        yslot = (:, lcol, right ? Right() : Left())
+        @test label_text_at(fig, xslot, "xlabel")
+        @test label_text_at(fig, yslot, "ylabel")
+        spec = AlgebraOfGraphics.draw_to_spec(layer; axis)
+        for i in 1:2, j in 1:2
+            @test grid[i, j].axis.xticksvisible[] == (i == trow)
+            @test grid[i, j].axis.yticksvisible[] == (j == lcol)
+            position = (i:i, j:j, Makie.GridLayoutBase.Inner())
+            s = only(b for (p, b) in spec.content if p == position && b.type === :Axis)
+            @test get(s.kwargs, :xticksvisible, true) == (i == trow)
+            @test get(s.kwargs, :yticksvisible, true) == (j == lcol)
+        end
+        for k in 1:2
+            x = (3 - trow, k, top ? Bottom() : Top())
+            y = (k, 3 - lcol, right ? Left() : Right())
+            @test label_text_at(fig, x, "c$k")
+            @test label_text_at(fig, y, "r$k")
+            for (expected, text) in ((x, "c$k"), (y, "r$k"))
+                spec_pos = (expected[1]:expected[1], expected[2]:expected[2], expected[3])
+                @test any(((p, b),) -> p == spec_pos && b.type === :Label && b.text == text, spec.content)
+            end
+        end
+    end
+end
+@testset "wrapped and sparse faceting, with explicit decoration options" begin
+    d = (; x = 1:5, y = [1, 4, 3, 2, 5], panel = collect('A':'E'))
+    layer = data(d) * mapping(:x => "xlabel", :y => "ylabel", layout = :panel) * visual(Scatter)
+    for (xside, yside) in ((:bottom, :left), (:top, :right))
+        axis = (; xaxisposition = xside, yaxisposition = yside)
+        fg = draw(layer; axis)
+        spec = AlgebraOfGraphics.draw_to_spec(layer; axis)
+        @test size(fg.grid) == (2, 3)
+        @test isempty(contents(fg.figure[2, 3]))
+        for (i, j) in ((1, 1), (1, 2), (1, 3), (2, 1), (2, 2))
+            ax = fg.grid[i, j].axis
+            xvis = xside === :top ? i == 1 : (i == 2 || (i, j) == (1, 3))
+            yvis = yside === :left ? j == 1 : ((i, j) in ((1, 3), (2, 2)))
+            @test ax.xticksvisible[] == xvis
+            @test ax.yticksvisible[] == yvis
+            sb = only(b for ((r, c, side), b) in spec.content if r == i:i && c == j:j && b.type === :Axis)
+            @test get(sb.kwargs, :xticksvisible, true) == xvis
+            @test get(sb.kwargs, :yticksvisible, true) == yvis
+        end
+        facet = (singlexlabel = false, singleylabel = false, hidexdecorations = false, hideydecorations = false)
+        fg = draw(layer; axis, facet)
+        @test all(ae -> all(getproperty(ae.axis, k)[] for k in (:xticksvisible, :yticksvisible, :xlabelvisible, :ylabelvisible)), filter(ae -> !isempty(ae.entries), vec(fg.grid)))
+        @test !any(b -> b isa Label && b.text[] in ("xlabel", "ylabel"), fg.figure.content)
+    end
+    layers = zerolayer()
+    for row in ["A", "B", "C"], col in ["X", "Y", "Z"]
+        row == "B" && col == "Y" && continue
+        layers += mapping(string.(col, 1:3) => scale(Symbol("X_", col)), string.(row, 1:3) => scale(Symbol("Y_", row)), row = row, col = col)
+    end
+    for (xside, yside) in ((:bottom, :left), (:top, :right))
+        axis = (; xaxisposition = xside, yaxisposition = yside)
+        facet = (; hidexdecorations = true, hideydecorations = true)
+        fg = draw(layers * visual(Scatter); axis, facet)
+        @test isempty(fg.grid[2, 2].entries)
+        for i in 1:3, j in 1:3
+            ax = fg.grid[i, j].axis
+            xvis = xside === :top ? (i == 1 || (i, j) == (3, 2)) : (i == 3 || (i, j) == (1, 2))
+            yvis = yside === :right ? (j == 3 || (i, j) == (2, 1)) : (j == 1 || (i, j) == (2, 3))
+            @test (ax.xticksvisible[], ax.yticksvisible[]) == (xvis, yvis)
+        end
+    end
+end
