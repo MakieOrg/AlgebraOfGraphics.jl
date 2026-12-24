@@ -49,6 +49,36 @@ end
 
 ## Label computation and layout
 
+# Mirror a facet layout only when all its nonempty 2D axes use the opposite side.
+# For a mixed/3D grid there is no shared side; keep the usual layout.
+_facet_axis_position(ax::Axis, key, default) = to_value(getproperty(ax, key))
+_facet_axis_position(ax::Makie.BlockSpec, key, default) = to_value(get(ax.kwargs, key, default))
+
+function flipped_facet_axis(aes, var)
+    key, default, opposite = var === :x ? (:xaxisposition, :bottom, :top) : (:yaxisposition, :left, :right)
+    return all(ax -> isaxis2d(ax) && _facet_axis_position(ax, key, default) === opposite, nonemptyaxes(aes))
+end
+
+function facet_label_geometry(aes, dir)
+    I, J = size(aes)
+    flipped = flipped_facet_axis(aes, dir === :row ? :y : :x)
+    if dir === :row
+        return flipped ? (i -> (i, 1, Left()), 2, π / 2) : (i -> (i, J, Right()), 1, -π / 2)
+    elseif dir === :col
+        return flipped ? (j -> (I, j, Bottom()), 4, 0.0) : (j -> (1, j, Top()), 3, 0.0)
+    else
+        return flipped ? (ij -> (ij..., Bottom()), 4, 0.0) : (ij -> (ij..., Top()), 3, 0.0)
+    end
+end
+
+function oriented_facet_grid(aes)
+    top = flipped_facet_axis(aes, :x)
+    right = flipped_facet_axis(aes, :y)
+    rows, cols = axes(aes)
+    grid = view(aes, top ? reverse(rows) : rows, right ? reverse(cols) : cols)
+    return grid, (top ? :top : :bottom), (right ? :right : :left)
+end
+
 # facet labels
 function facet_labels!(fig, aes, scale, dir)
     # reference axis to extract attributes
@@ -58,16 +88,13 @@ function facet_labels!(fig, aes, scale, dir)
     fontsize = ax.titlesize
     visible = ax.titlevisible
 
-    padding_index = dir == :row ? 1 : 3
+    position, padding_index, rotation = facet_label_geometry(aes, dir)
     padding = lift(ax.titlegap) do gap
         return ntuple(i -> i == padding_index ? gap : 0.0f0, 4)
     end
 
     return map(plotvalues(scale), datalabels(scale)) do index, label
-        rotation = dir == :row ? -π / 2 : 0.0
-        figpos = dir == :col ? fig[1, index, Top()] :
-            dir == :row ? fig[index, size(aes, 2), Right()] : fig[index..., Top()]
-        return Label(figpos, label; rotation, padding, color, font, fontsize, visible)
+        return Label(fig[position(index)...], label; rotation, padding, color, font, fontsize, visible)
     end
 end
 
@@ -102,8 +129,12 @@ function span_label!(fig, aes, var)
 
     ax = first(nonemptyaxes(aes))
 
-    pos = var == :x ? (size(aes, 1), :) : (:, 1)
-    index, side, Side = var == :x ? (4, :bottom, Bottom) : (2, :left, Left)
+    flipped = flipped_facet_axis(aes, var)
+    pos, index, side, Side = if var === :x
+        flipped ? ((1, :), 3, :top, Top) : ((size(aes, 1), :), 4, :bottom, Bottom)
+    else
+        flipped ? ((:, size(aes, 2)), 1, :right, Right) : ((:, 1), 2, :left, Left)
+    end
 
     protrusions = (protrusionsobservable(ae.axis) for ae in aes[pos...])
     padding = lift(getattr(ax, :labelpadding), protrusions...) do p, xs...
@@ -247,6 +278,7 @@ function hideinnerdecorations!(
         aes::AbstractArray{AxisEntries};
         hidexdecorations, hideydecorations, wrap
     )
+    aes, xside, yside = oriented_facet_grid(aes)
     I, J = size(aes)
 
     # Snapshot which cells were hidden by compute_axes_grid (ambiguous scales) BEFORE
@@ -258,7 +290,7 @@ function hideinnerdecorations!(
 
     if hideydecorations
         for i in 1:I, j in 2:J
-            y_hidden[i, j - 1] && continue
+            (y_hidden[i, j - 1] || (wrap && isempty(aes[i, j - 1].entries))) && continue
             hide_ydecorations!(aes[i, j])
         end
     end
@@ -279,11 +311,11 @@ function hideinnerdecorations!(
         overrides = NamedTuple()
         if hidexdecorations && i < I
             if (wrap && isempty(aes[i + 1, j].entries)) || x_hidden[i + 1, j]
-                overrides = (; overrides..., bottom = Protrusion(0))
+                overrides = (; overrides..., xside => Protrusion(0))
             end
         end
-        if hideydecorations && j > 1 && y_hidden[i, j - 1]
-            overrides = (; overrides..., left = Protrusion(0))
+        if hideydecorations && j > 1 && (y_hidden[i, j - 1] || (wrap && isempty(aes[i, j - 1].entries)))
+            overrides = (; overrides..., yside => Protrusion(0))
         end
         if !isempty(overrides)
             aes[i, j].axis.alignmode = Mixed(; overrides...)

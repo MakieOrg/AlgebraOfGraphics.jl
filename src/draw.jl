@@ -507,15 +507,12 @@ function facet_labels!(specs::Vector{<:Pair}, aes, scale, dir)
     fontsize = get(() -> axdefaults[:titlesize], ax.kwargs, :titlesize)
     visible = get(() -> axdefaults[:titlevisible], ax.kwargs, :titlevisible)
 
-    padding_index = dir == :row ? 1 : 3
+    position, padding_index, rotation = facet_label_geometry(aes, dir)
     padding = ntuple(i -> i == padding_index ? axdefaults[:titlegap] : 0.0f0, 4)
 
     return append!(
         specs, map(plotvalues(scale), datalabels(scale)) do index, label
-            rotation = dir == :row ? -π / 2 : 0.0
-            figpos = dir == :col ? (1, index, Top()) :
-                dir == :row ? (index, size(aes, 2), Right()) : (index..., Top())
-            return figpos => Makie.SpecApi.Label(; text = label, rotation, padding, color, font, fontsize, visible)
+            return position(index) => Makie.SpecApi.Label(; text = label, rotation, padding, color, font, fontsize, visible)
         end
     )
 end
@@ -524,27 +521,31 @@ function hideinnerdecorations!(
         aes::AbstractMatrix{<:Union{Nothing, <:Pair}};
         hidexdecorations, hideydecorations, wrap
     )
+    aes, xside, yside = oriented_facet_grid(aes)
     I, J = size(aes)
 
-    if hideydecorations
-        for i in 1:I, j in 2:J
-            aes[i, j] !== nothing && hide_ydecorations!(aes[i, j][2])
-        end
-    end
-
-    return if hidexdecorations
-        for i in 1:(I - 1), j in 1:J
-            if wrap && aes[i + 1, j] === nothing
-                # In facet_wrap, don't hide x decorations if axis below is empty,
-                # but instead improve alignment.
-                if aes[i, j] !== nothing
-                    aes[i, j][2].alignmode = Mixed(bottom = Protrusion(0))
-                end
+    for i in 1:I, j in 1:J
+        cell = aes[i, j]
+        isnothing(cell) && continue
+        ax = cell[2]
+        overrides = NamedTuple()
+        if hidexdecorations && i < I
+            if wrap && isnothing(aes[i + 1, j])
+                overrides = (; xside => Protrusion(0))
             else
-                aes[i, j] !== nothing && hide_xdecorations!(aes[i, j][2])
+                hide_xdecorations!(ax)
             end
         end
+        if hideydecorations && j > 1
+            if wrap && isnothing(aes[i, j - 1])
+                overrides = (; overrides..., yside => Protrusion(0))
+            else
+                hide_ydecorations!(ax)
+            end
+        end
+        isempty(overrides) || (ax.alignmode = Mixed(; overrides...))
     end
+    return
 end
 
 function hide_xdecorations!(ax::Makie.BlockSpec)
