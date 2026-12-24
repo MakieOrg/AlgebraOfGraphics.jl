@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Faceted plots now place shared axis labels and ticks on the selected top or right side, with facet labels on the opposite side ([#670](https://github.com/MakieOrg/AlgebraOfGraphics.jl/issues/670), [#748](https://github.com/MakieOrg/AlgebraOfGraphics.jl/issues/748)).
+
 - Added support for `Pie` plots [#787](https://github.com/MakieOrg/AlgebraOfGraphics.jl/pull/787).
 
 ## v0.13.2 - 2026-09-03
